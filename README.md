@@ -127,7 +127,7 @@ Sau khi chạy xong, terminal sẽ xuất ra địa chỉ của: Token, VaultFac
     *   Do Solidity sử dụng số nguyên, phép chia sẽ luôn làm tròn xuống (floor).
     *   **Giả định**: Người dùng chấp nhận mất một lượng nhỏ (wei) do làm tròn. Hệ thống được thiết kế để làm tròn có lợi cho Vault (giữ lại số dư lẻ) để đảm bảo tính thanh khoản, tránh việc rút quá số dư thực tế.
 
-2.  **Tấn công lạm phát (Inflation Attack / First Depositor Issue)**:
+2.  **Tấn công lạm phát (Inflation Attack)**:
     *   Vấn đề: Kẻ tấn công có thể gửi 1 wei token vào Vault rỗng, sau đó gửi trực tiếp (donate) một lượng lớn token vào Vault để đẩy giá 1 Share lên cực cao, khiến người đến sau deposit nhưng nhận được 0 share do làm tròn.
     *   **Xử lý hiện tại**: Contract có `require(sharesToMint > 0)` để ngăn chặn người dùng mất tiền oan.
     *   **Giới hạn**: Chưa triển khai cơ chế "Dead Shares" (gửi 1000 share đầu tiên vào địa chỉ 0) như chuẩn ERC4626 để triệt tiêu hoàn toàn khả năng thao túng giá share ban đầu, vì yêu cầu bài tập là giữ kiến trúc đơn giản và không dùng thư viện có sẵn.
