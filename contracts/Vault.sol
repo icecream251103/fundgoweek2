@@ -17,6 +17,14 @@ contract Vault {
     uint256 public totalShares;
     mapping(address => uint256) public shares;
     bool public paused;
+    
+    // Reentrancy guard
+    uint256 private constant _NOT_ENTERED = 1;
+    uint256 private constant _ENTERED = 2;
+    uint256 private _status;
+    
+    // Minimum liquidity để chống share inflation attack
+    uint256 private constant MINIMUM_LIQUIDITY = 1000;
 
     event Deposited(address indexed user, uint256 amount, uint256 sharesMinted);
     event Withdrawn(address indexed user, uint256 amount, uint256 sharesBurned);
@@ -31,12 +39,20 @@ contract Vault {
         require(!paused, "Vault is paused");
         _;
     }
+    
+    modifier nonReentrant() {
+        require(_status != _ENTERED, "ReentrancyGuard: reentrant call");
+        _status = _ENTERED;
+        _;
+        _status = _NOT_ENTERED;
+    }
 
     constructor(address _token, address _factory) {
         require(_token != address(0), "Invalid token address");
         require(_factory != address(0), "Invalid factory address");
         token = IERC20(_token);
         factory = _factory;
+        _status = _NOT_ENTERED;
     }
 
     function setPaused(bool _paused) external onlyFactory {
@@ -47,8 +63,11 @@ contract Vault {
     /**
      * @dev Người dùng gửi token vào và nhận lại shares.
      * Công thức: shares = (amount * totalShares) / totalVaultBalanceBeforeDeposit
+     * 
+     * FIX #1 (Reentrancy): Thêm nonReentrant modifier
+     * FIX #2 (Share Inflation): Burn minimum liquidity tokens cho first depositor
      */
-    function deposit(uint256 amount) external notPaused {
+    function deposit(uint256 amount) external notPaused nonReentrant {
         require(amount > 0, "Amount must be greater than 0");
 
         uint256 balanceBefore = token.balanceOf(address(this));
@@ -61,7 +80,13 @@ contract Vault {
         uint256 sharesToMint;
 
         if (totalShares == 0) {
+            // SECURITY FIX: First depositor - burn minimum liquidity
+            // Điều này ngăn chặn share price manipulation
+            require(amount >= MINIMUM_LIQUIDITY, "First deposit must be >= MINIMUM_LIQUIDITY");
             sharesToMint = amount;
+            // Burn minimum liquidity shares permanently để tránh inflation attack
+            totalShares = MINIMUM_LIQUIDITY;
+            shares[address(0)] = MINIMUM_LIQUIDITY; // Burn to address(0)
         } else {
             // balanceBefore là số dư TRƯỚC KHI deposit (vì ta đã transfer rồi, nên phải trừ ra nếu dùng balanceOf hiện tại, 
             // nhưng ở đây ta đã snapshot balanceBefore ở dòng trên)
@@ -79,8 +104,10 @@ contract Vault {
     /**
      * @dev Người dùng đốt shares để nhận lại token.
      * Công thức: amount = (shareAmount * totalVaultBalance) / totalShares
+     * 
+     * FIX #1 (Reentrancy): Thêm nonReentrant modifier để ngăn chặn reentrancy attack
      */
-    function withdraw(uint256 shareAmount) external notPaused {
+    function withdraw(uint256 shareAmount) external notPaused nonReentrant {
         require(shareAmount > 0, "Share amount must be greater than 0");
         require(shareAmount <= shares[msg.sender], "Insufficient shares");
 
